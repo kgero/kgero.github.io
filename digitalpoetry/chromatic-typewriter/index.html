@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Chromatic Typewriter</title>
+  <style>
+    :root {
+      --font: Georgia, "Times New Roman", Times, serif;
+    }
+
+    html {
+      background: #E8E8E8;
+      color: #000;
+    }
+
+    body {
+      margin: 0;
+      padding: 10mm 0 12mm;
+      font-family: var(--font);
+      font-size: 18px;
+      line-height: 1.35;
+    }
+
+    .controls {
+      width: 210mm;
+      margin: 0 auto 5mm;
+      text-align: center;
+    }
+
+    select {
+      font: inherit;
+      color: inherit;
+      background: #fff;
+      border-radius: 0;
+    }
+
+    #key {
+      width: 210mm;
+      margin: 0 auto 10mm;
+      text-align: center;
+    }
+
+    #page {
+      box-sizing: border-box;
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      padding: 25mm;
+      text-align: left;
+      background: #fff;
+      color: #000;
+    }
+
+    .key-row {
+      margin: 0;
+      line-height: 1.7;
+    }
+
+    .key-label {
+      margin-right: 0.6em;
+    }
+
+    .pair {
+      white-space: nowrap;
+      margin-right: 0.55em;
+    }
+
+    .pair:last-child {
+      margin-right: 0;
+    }
+
+    .swatch,
+    .cell,
+    .gap,
+    .caret {
+      display: inline-block;
+      height: 1em;
+      vertical-align: baseline;
+      border-radius: 0;
+    }
+
+    .swatch {
+      margin-right: 0.15em;
+    }
+
+    .caret {
+      width: 2px;
+      background: #000;
+      animation: blink 1s step-end infinite;
+    }
+
+    .line {
+      min-height: 1em;
+    }
+
+    @keyframes blink {
+      50% {
+        background: transparent;
+      }
+    }
+  </style>
+</head>
+<body>
+  <p class="controls">
+    <label>palette <select id="palette"></select></label>
+  </p>
+  <div id="key"></div>
+  <div id="page"></div>
+  <script>
+    const VOWELS = "aeiou";
+    const CONSONANTS = "bcdfghjklmnpqrstvwxyz";
+    const DIGITS = "0123456789";
+    const MARKS = "`~!@#$%^&*()_-+={[}]\\|:;'\"<,>.?/";
+
+    const ROWS = [
+      ["vowels", VOWELS],
+      ["consonants", CONSONANTS],
+      ["punctuation", MARKS],
+      ["numbers", DIGITS],
+    ];
+
+    // Build a list of colors from hue and lightness pairs at one saturation.
+    function ramp(hues, lights, saturation) {
+      const colors = [];
+      for (const hue of hues) {
+        for (const light of lights) {
+          colors.push(`hsl(${hue}, ${saturation}%, ${light}%)`);
+        }
+      }
+      return colors;
+    }
+
+    const PALETTES = {
+      cloud: [
+        ramp([206, 216], [56, 66, 76], 38),
+        ramp([196, 206, 216, 226, 236], [52, 60, 68, 76], 78),
+        ramp([306, 318, 330, 342, 354], [58, 68], 76),
+        ramp([16, 24, 32, 40], [54, 62, 70], 84),
+      ],
+      beach: [
+        ramp([42, 48], [58, 66, 74], 72),
+        ramp([8, 16, 24, 32, 20], [50, 58, 66, 74], 66),
+        ramp([190, 202, 214, 226], [54, 62, 70], 72),
+        ramp([92, 108, 124, 84, 140], [52, 62], 62),
+      ],
+    };
+
+    const LETTERS = VOWELS + CONSONANTS;
+    const ALLOWED = new Set((LETTERS + LETTERS.toUpperCase() + DIGITS + MARKS).split(""));
+
+    let palette = "cloud";
+    const glyphs = [];
+
+    const widths = new Map();
+    const measureCtx = document.createElement("canvas").getContext("2d");
+    const paletteSelect = document.getElementById("palette");
+    const keyEl = document.getElementById("key");
+    const pageEl = document.getElementById("page");
+
+    // Pick the band color for a character's position in its group.
+    function colorAt(index, count, band) {
+      if (band.length === count) return band[index];
+      if (band.length === 1 || count <= 1) return band[0];
+      const slot = Math.round((index * (band.length - 1)) / (count - 1));
+      return band[slot];
+    }
+
+    // Return the current palette color for a character.
+    function colorFor(ch) {
+      const c = ch.toLowerCase();
+      const bands = PALETTES[palette];
+      for (let i = 0; i < ROWS.length; i += 1) {
+        const at = ROWS[i][1].indexOf(c);
+        if (at >= 0) return colorAt(at, ROWS[i][1].length, bands[i]);
+      }
+      return "#000000";
+    }
+
+    // Return the pixel width of a character in the page font.
+    function measure(ch) {
+      if (widths.has(ch)) return widths.get(ch);
+      const width = measureCtx.measureText(ch).width;
+      const safe = width > 0 ? width : 8;
+      widths.set(ch, safe);
+      return safe;
+    }
+
+    // Draw the color key for the current palette.
+    function renderKey() {
+      keyEl.replaceChildren();
+      for (const [label, chars] of ROWS) {
+        const line = document.createElement("div");
+        line.className = "key-row";
+        const name = document.createElement("span");
+        name.className = "key-label";
+        name.textContent = label;
+        line.appendChild(name);
+
+        const list = Array.from(chars);
+        let i = 0;
+        while (i < list.length) {
+          const color = colorFor(list[i]);
+          let j = i + 1;
+          while (j < list.length && colorFor(list[j]) === color) j += 1;
+          const group = list.slice(i, j);
+          const pair = document.createElement("span");
+          pair.className = "pair";
+          const swatch = document.createElement("span");
+          swatch.className = "swatch";
+          swatch.style.background = color;
+          swatch.style.width = group.length === 1 ? `${measure(group[0])}px` : "1em";
+          const letters = document.createElement("span");
+          letters.textContent = group.length === 1 ? group[0] : group.join(" ");
+          pair.append(swatch, letters);
+          line.appendChild(pair);
+          i = j;
+        }
+        keyEl.appendChild(line);
+      }
+    }
+
+    // Draw the typed cells, keeping each cell's original color.
+    function renderPage() {
+      pageEl.replaceChildren();
+      let line = document.createElement("div");
+      line.className = "line";
+      pageEl.appendChild(line);
+
+      for (const glyph of glyphs) {
+        if (glyph.ch === "\n") {
+          line = document.createElement("div");
+          line.className = "line";
+          pageEl.appendChild(line);
+          continue;
+        }
+        const span = document.createElement("span");
+        if (glyph.ch === " ") {
+          span.className = "gap";
+          span.style.width = `${measure(" ")}px`;
+        } else {
+          span.className = "cell";
+          span.style.width = `${measure(glyph.ch)}px`;
+          span.style.background = glyph.color;
+        }
+        line.appendChild(span);
+      }
+
+      const caret = document.createElement("span");
+      caret.className = "caret";
+      line.appendChild(caret);
+      caret.scrollIntoView({ block: "nearest" });
+    }
+
+    // Append a character, space, or line break and redraw the page.
+    function type(ch) {
+      const glyph = { ch };
+      if (ch !== " " && ch !== "\n") glyph.color = colorFor(ch);
+      glyphs.push(glyph);
+      renderPage();
+    }
+
+    // Handle typing, Enter, space, and Backspace.
+    function onKeyDown(event) {
+      const target = event.target;
+      if (target && target.closest && target.closest("select")) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      if (event.key === "Backspace") {
+        event.preventDefault();
+        glyphs.pop();
+        renderPage();
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        type("\n");
+        return;
+      }
+      if (event.key === " ") {
+        event.preventDefault();
+        type(" ");
+        return;
+      }
+      if (event.key.length === 1 && ALLOWED.has(event.key)) {
+        event.preventDefault();
+        type(event.key);
+      }
+    }
+
+    const style = getComputedStyle(document.body);
+    measureCtx.font = `${style.fontStyle} ${style.fontVariant} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+
+    for (const id of Object.keys(PALETTES)) {
+      const option = document.createElement("option");
+      option.value = id;
+      option.textContent = id;
+      paletteSelect.appendChild(option);
+    }
+    paletteSelect.value = palette;
+    paletteSelect.addEventListener("change", () => {
+      palette = paletteSelect.value;
+      renderKey();
+    });
+    document.addEventListener("keydown", onKeyDown);
+    renderKey();
+    renderPage();
+  </script>
+</body>
+</html>
