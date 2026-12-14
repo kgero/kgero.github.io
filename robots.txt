@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+Disallow: /archive/
+Disallow: /views-of-the-sea/viewer/
+Disallow: /views-of-the-sea/editor/
+
+Sitemap: https://www.katygero.com/sitemap.xml
