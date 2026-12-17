@@ -26,16 +26,37 @@
 <!-- compromise 14.21.0, https://unpkg.com/compromise@14.21.0/builds/compromise.js -->
 <script src="compromise.js"></script>
 <script>
-const FADE_SECONDS = 3;
+const FADE_SECONDS = 4;
 const MIN_DELAY_SECONDS = 1;
 const MAX_DELAY_SECONDS = 10;
+
+// Singular bird nouns. Plurals are made from this list by makePlural.
+const BIRD_NOUNS = [
+  "African gray parrot", "African penguin", "albatross", "American flamingo", "American golden plover", "American Robin", "American tree sparrow", "Archaeopteryx", "Arctic tern", "auk", "aviary", "avifauna", "avocet",
+  "bald eagle", "barn owl", "beak", "bill", "bird", "bird of paradise", "birdcage", "birder", "birdhouse", "bittern", "black swan", "blackbird", "blue jay", "bluebird", "bobolink", "bobwhite", "bowerbird", "brood", "brown pelican", "budgerigar", "budgie", "bullfinch", "bunting",
+  "Canada goose", "canary", "cardinal", "cassowary", "catbird", "chick", "chickadee", "chicken", "clutch", "cockatiel", "cockatoo", "common rhea", "congregation", "coot", "cormorant", "covey", "cowbird", "crake", "crane", "creeper", "crest", "crossbill", "crow", "cuckoo", "curlew",
+  "darter", "Dinornis", "dove", "downy woodpecker", "duck", "eagle", "eastern bluebird", "egg", "egret", "eider", "emperor penguin", "emu",
+  "falcon", "feather", "finch", "flamingo", "fledgling", "flicker", "flight", "flock", "fowl", "frigatebird", "gander", "gizzard", "gnatcatcher", "golden eagle", "goldfinch", "goose", "grackle", "great egret", "great horned owl", "grebe", "grosbeak", "grouse", "gull", "gyrfalcon",
+  "harpy eagle", "Hawaiian goose", "hawk", "hen", "heron", "hoatzin", "hummingbird", "ibis", "Ichthyornis", "jackdaw", "jay", "junco", "kakapo", "kestrel", "killdeer", "kingbird", "kingfisher", "kite", "kiwi", "kookaburra",
+  "lark", "leghorn", "longspur", "loon", "lorikeet", "macaw", "magpie", "mallard duck", "marbled murrelet", "martin", "meadowlark", "merganser", "migration", "moa", "mockingbird", "nandu", "nene", "nest", "nestling", "nighthawk", "nightingale", "nightjar", "nutcracker", "nuthatch",
+];
+
+// Make a bird noun plural.
+function makePlural(noun) {
+  if (noun === "bird of paradise") return "birds of paradise";
+  if (noun.endsWith("grouse")) return noun;
+  if (noun.endsWith("goose")) return noun.replace("goose", "geese");
+  if (/[^aeiou]y$/.test(noun)) return noun.slice(0, -1) + "ies";
+  if (/(s|x|ch|sh)$/.test(noun)) return noun + "es";
+  return noun + "s";
+}
 
 // Bird words, grouped by compromise's part-of-speech tags.
 // The first matching tag wins, so specific tags come before general ones.
 // Each list needs words that work after "a" and words that work after "an".
 const BIRD_WORDS = {
-  Plural: ["sparrows", "doves", "terns", "warblers", "finches", "larks", "loons", "ravens", "feathers", "wings", "nests", "owls", "egrets", "cockatoos", "lorikeets", "kookaburras", "galahs", "beaks", "ibises"],
-  Noun: ["sparrow", "stork", "dove", "tern", "warbler", "finch", "lark", "loon", "raven", "feather", "wing", "nest", "flock", "plumage", "owl", "egret", "albatross", "updraft"],
+  Plural: [...BIRD_NOUNS.map(makePlural), "Aves", "flight feathers"],
+  Noun: [...BIRD_NOUNS, "birding", "bird watching"],
   Gerund: ["soaring", "gliding", "swooping", "perching", "hovering", "fluttering", "nesting", "migrating", "preening", "roosting", "warbling", "alighting"],
   PastTense: ["soared", "glided", "swooped", "perched", "hovered", "fluttered", "nested", "migrated", "preened", "roosted", "warbled", "alighted"],
   Infinitive: ["soar", "glide", "swoop", "perch", "hover", "flutter", "nest", "migrate", "preen", "roost", "warble", "alight"],
