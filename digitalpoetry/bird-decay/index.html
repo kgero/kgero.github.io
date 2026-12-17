@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Bird Decay</title>
+<style>
+  body {
+    font: 1em/1.5 Arial, sans-serif;
+    max-width: 36em;
+    margin: 4em auto;
+    padding: 0 1em;
+  }
+  #instructions { margin-bottom: 4em; }
+  .line { min-height: 1.5em; color: #666; white-space: pre-wrap; }
+  .bird { color: red; }
+  input { font: inherit; width: 100%; padding: 0; border: 0; outline: 0; }
+</style>
+
+<p id="instructions">Start writing. After you hit enter the text locks in place, then starts to decay.</p>
+<div id="poem"></div>
+<form id="form">
+  <input id="input" placeholder="Write a line" autocomplete="off" autofocus>
+</form>
+
+<!-- compromise 14.21.0, https://unpkg.com/compromise@14.21.0/builds/compromise.js -->
+<script src="compromise.js"></script>
+<script>
+const FADE_SECONDS = 3;
+const MIN_DELAY_SECONDS = 1;
+const MAX_DELAY_SECONDS = 10;
+
+// Bird words, grouped by compromise's part-of-speech tags.
+// The first matching tag wins, so specific tags come before general ones.
+// Each list needs words that work after "a" and words that work after "an".
+const BIRD_WORDS = {
+  Plural: ["sparrows", "doves", "terns", "warblers", "finches", "larks", "loons", "ravens", "feathers", "wings", "nests", "owls", "egrets", "cockatoos", "lorikeets", "kookaburras", "galahs", "beaks", "ibises"],
+  Noun: ["sparrow", "stork", "dove", "tern", "warbler", "finch", "lark", "loon", "raven", "feather", "wing", "nest", "flock", "plumage", "owl", "egret", "albatross", "updraft"],
+  Gerund: ["soaring", "gliding", "swooping", "perching", "hovering", "fluttering", "nesting", "migrating", "preening", "roosting", "warbling", "alighting"],
+  PastTense: ["soared", "glided", "swooped", "perched", "hovered", "fluttered", "nested", "migrated", "preened", "roosted", "warbled", "alighted"],
+  Infinitive: ["soar", "glide", "swoop", "perch", "hover", "flutter", "nest", "migrate", "preen", "roost", "warble", "alight"],
+  PresentTense: ["soars", "glides", "swoops", "perches", "hovers", "flutters", "nests", "migrates", "preens", "roosts", "warbles", "alights"],
+  Comparative: ["brighter", "lighter", "higher", "swifter", "airier"],
+  Superlative: ["brightest", "lightest", "highest", "swiftest", "airiest"],
+  Adjective: ["feathered", "winged", "crested", "beaked", "downy", "migratory", "flightless", "airborne", "avian"],
+  Adverb: ["skyward", "birdlike", "featherily", "flightily", "windward", "aloft", "airily"],
+};
+
+// Small words that hold the sentence together, so they stay as written.
+const KEEP_TAGS = ["Pronoun", "Copula", "Auxiliary", "Modal", "Negative"];
+
+const poem = document.getElementById("poem");
+const form = document.getElementById("form");
+const input = document.getElementById("input");
+const waitingWords = [];
+
+// Pick a random item from a list.
+function pickRandom(list) {
+  return list[Math.floor(Math.random() * list.length)];
+}
+
+// Check whether a word starts with a vowel.
+function startsWithVowel(word) {
+  return /^[aeiou]/i.test(word);
+}
+
+// Choose a bird word with the same part of speech, or null to keep the word.
+function chooseBirdWord(word, tags, previousWord) {
+  const hasApostrophe = /['’]/.test(word);
+  if (KEEP_TAGS.some(tag => tags.includes(tag))) return null;
+  if (tags.includes("Possessive") && !hasApostrophe) return null; // my, their
+  if (hasApostrophe && !tags.includes("Noun")) return null; // didn't, let's
+
+  const matchingTag = Object.keys(BIRD_WORDS).find(tag => tags.includes(tag));
+  if (!matchingTag) return null;
+
+  let choices = BIRD_WORDS[matchingTag];
+  if (/^an?$/i.test(previousWord)) {
+    const needsVowel = previousWord.toLowerCase() === "an";
+    choices = choices.filter(choice => startsWithVowel(choice) === needsVowel);
+  }
+
+  let birdWord = pickRandom(choices);
+  if (/^[A-Z]/.test(word)) birdWord = birdWord[0].toUpperCase() + birdWord.slice(1);
+  if (/['’]s$/.test(word)) birdWord += word.slice(-2);
+  return birdWord;
+}
+
+// Add a locked line to the poem and queue its replaceable words for decay.
+function lockLine(text) {
+  const line = document.createElement("div");
+  line.className = "line";
+  poem.append(line);
+
+  let position = 0;
+  let previousWord = "";
+  const words = nlp(text).json().flatMap(sentence => sentence.terms);
+
+  for (const word of words) {
+    const start = text.indexOf(word.text, position);
+    if (!word.text || start === -1) continue; // contractions add empty words
+
+    const span = document.createElement("span");
+    span.textContent = word.text;
+    line.append(text.slice(position, start), span); // keeps spaces and punctuation
+    position = start + word.text.length;
+
+    const birdWord = chooseBirdWord(word.text, word.tags, previousWord);
+    if (birdWord) waitingWords.push({ span, birdWord });
+    previousWord = word.text;
+  }
+  line.append(text.slice(position));
+}
+
+// Fade one random word out, fade its bird word in as red, then fade the red to grey.
+function decayWord() {
+  if (waitingWords.length === 0) return;
+  const index = Math.floor(Math.random() * waitingWords.length);
+  const { span, birdWord } = waitingWords.splice(index, 1)[0];
+
+  span.style.transition = `opacity ${FADE_SECONDS}s ease-in-out`;
+  span.style.opacity = 0;
+  setTimeout(() => {
+    span.textContent = birdWord;
+    span.className = "bird";
+    span.style.opacity = 1;
+  }, FADE_SECONDS * 1000);
+  setTimeout(() => {
+    span.style.transition = `color ${FADE_SECONDS}s ease-in-out`;
+    span.className = "";
+  }, FADE_SECONDS * 2000);
+}
+
+// Keep decaying words, with a random pause between each one.
+function scheduleDecay() {
+  const delay = MIN_DELAY_SECONDS + Math.random() * (MAX_DELAY_SECONDS - MIN_DELAY_SECONDS);
+  setTimeout(() => {
+    decayWord();
+    scheduleDecay();
+  }, delay * 1000);
+}
+
+// Lock the current line when enter is pressed.
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  lockLine(input.value);
+  input.value = "";
+  input.placeholder = ""; // only the first line needs the prompt
+  input.scrollIntoView({ block: "nearest" });
+});
+
+scheduleDecay();
+</script>
+</html>
