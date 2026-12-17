@@ -27,6 +27,7 @@
 <script src="compromise.js"></script>
 <script>
 const FADE_SECONDS = 4;
+const RED_TO_GREY_SECONDS = 60;
 const MIN_DELAY_SECONDS = 1;
 const MAX_DELAY_SECONDS = 10;
 
@@ -147,7 +148,7 @@ function decayWord() {
     span.style.opacity = 1;
   }, FADE_SECONDS * 1000);
   setTimeout(() => {
-    span.style.transition = `color ${FADE_SECONDS}s ease-in-out`;
+    span.style.transition = `color ${RED_TO_GREY_SECONDS}s ease-in-out`;
     span.className = "";
   }, FADE_SECONDS * 2000);
 }
