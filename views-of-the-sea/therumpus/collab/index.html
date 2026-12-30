@@ -1,0 +1,928 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            overflow: hidden;
+        }
+
+        /* Your own scroll. Holds only an empty spacer: the poems are drawn separately. */
+        #hscroll {
+            height: 100vh;
+            overflow-x: auto;
+            overflow-y: hidden;
+            scrollbar-gutter: stable both-edges;
+        }
+
+        #spacer {
+            height: 1px;
+        }
+
+        /* The strip of poems, moved sideways by your own scroll. */
+        #canvas {
+            position: fixed;
+            left: 0;
+            height: 100vh;
+            pointer-events: none;
+            will-change: transform;
+        }
+
+        .poemdiv {
+            position: absolute;
+            top: 0;
+            padding: 20px;
+            width: 500px;
+            box-sizing: border-box;
+            height: 100vh;
+            white-space: pre-wrap;
+        }
+
+        #animated-letters {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .animated-letter {
+            position: absolute;
+            will-change: transform;
+            backface-visibility: hidden;
+        }
+
+        /* A map of the whole piece, first poem to last, always as wide as the window.
+           Vertical marks are people, horizontal lines are places, the arrow is the poem. */
+        #presence-bar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            display: flex;
+            gap: 16px;
+            padding: 0 10px;
+            background: white;
+            font: 12px/14px serif;
+            pointer-events: none;
+            z-index: 20;
+        }
+
+        /* Level with the people marks. */
+        #visitor-count {
+            padding-top: 14px;
+            white-space: nowrap;
+        }
+
+        #presence-track {
+            position: relative;
+            flex: 1;
+            height: 52px;
+        }
+
+        .visitor-mark {
+            position: absolute;
+            top: 16px;
+            width: 2px;
+            height: 10px;
+            margin-left: -1px;
+            background: #aaa;
+        }
+
+        /* Your mark with "you" above it. */
+        #my-mark {
+            position: absolute;
+            top: 0;
+            transform: translateX(-50%);
+        }
+
+        #my-mark .visitor-mark {
+            left: 50%;
+            background: black;
+        }
+
+        /* How much of the piece your window shows. */
+        #my-view {
+            position: absolute;
+            top: 19px;
+            height: 4px;
+            background: black;
+        }
+
+        /* Where each poem is fully readable. */
+        .poem-dash {
+            position: absolute;
+            top: 29px;
+            height: 2px;
+            transform: translateX(-50%);
+            background: #ccc;
+        }
+
+        /* The arrow with "poem" below it. */
+        #group-mark {
+            position: absolute;
+            top: 38px;
+            transform: translateX(-50%);
+        }
+
+        #group-arrow {
+            position: absolute;
+            top: -5px;
+            left: 50%;
+            margin-left: -4px;
+            border: 4px solid transparent;
+            border-top: 0;
+            border-bottom: 6px solid black;
+        }
+
+        #welcome {
+            max-width: 360px;
+            border: none;
+            background: white;
+            color: black;
+        }
+
+        #welcome::backdrop {
+            background: rgba(255, 255, 255, 0.85);
+        }
+    </style>
+</head>
+<body>
+    <div id="hscroll">
+        <div id="spacer"></div>
+    </div>
+    <div id="canvas"></div>
+    <div id="animated-letters"></div>
+    <div id="presence-bar">
+        <div id="visitor-count"></div>
+        <div id="presence-track">
+            <div id="poem-dashes"></div>
+            <div id="other-marks"></div>
+            <div id="my-view"></div>
+            <div id="my-mark">you<div class="visitor-mark"></div></div>
+            <div id="group-mark"><div id="group-arrow"></div>poem</div>
+        </div>
+    </div>
+    <dialog id="welcome">
+        <p>You are reading with everyone else who is here.</p>
+        <p>Scroll left/right to move. The poem is at the average of everyone's position. If you can't see it, scroll to the arrow.</p>
+        <p>The bar at the top is a map. The black line is what you can see, the grey marks are other people, and the dashes are where the poems come together.</p>
+        <form method="dialog"><button>begin</button></form>
+    </dialog>
+    <script>
+        // The poems, in series order. Paste each between backticks; all whitespace
+        // is kept. A single newline right after the opening backtick or right
+        // before the closing one is ignored. Inside a poem, write ` as \` and \ as \\.
+        const poems = [
+`aaaaaaaaaaaaaaaaaaaaaaa
+bbbbbb
+cccccccc
+dddddddddddd
+eeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeee
+eeeeeeeeeeeee
+ffffff
+
+the sea is to be seen
+
+>> scroll to the right
+
+>> to see the sea
+
+ggg
+hhhhhhhhhhhhhhhhhhhhhhhhhhh
+iiiiiiiiiiiiiiiiiiiiiiiiiiii
+kkkkkkk
+llllllllllllllllllll
+mmmmmm
+nnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+oooooooooooooooooooo
+oooooooooooooooooo
+pppppp
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+ssssssssssssssssssssssssssss
+tttttttttttttttttttttttttttttttttttt
+uuuuuuuuuuuuu
+vvvv
+wwwwwwwwwwwwwww
+yyyyyyyyyyyyyyyyy`,
+`all of these poems are built w/ the same set of letters.
+those are the letters from an etel adnan poem in her
+book "sea and fog."
+
+those are the letters you see on this page. that is, the
+letters in these words you are reading now. every page
+has the same set of letters. these letters. & also these:
+
+aaaaaabbbbbcccccccccddddddddeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeehhhhhhhhhhhhhhhiiiiiiiiiiiiiiiiiiiiiiiikkkkkk
+lllllllllllmnnnnnnnnnnnnnnnnnnnnnoooooooooooooooo
+ooooooooopprrrrrrrrrrrrrrrrrsssssssssstttttttttttttuuuuuu
+uuuvvwwwwwwwwwwwwyyyyyyyyyyyyyy
+
+have fun.
+`,
+// 1
+`My water breaks first, splash on the bed
+as we watch a documentary, about the sea,
+obviously, pains come soon after, storms
+that seethe & tie, told it only gets worse,
+how, I wonder, hoarsely,
+curse the hurt that holds me, eye in hell-horror
+I look at a point, eye wide 'n' level,
+I'll warn you, they cut him out, but first I suffer,
+here, loosely, keenly, sly, yes,
+I wonder what point is this, stuck in the in between,
+he has to go, I know, yes, we write not of labor,
+not enough, no one is ready, I needed a reason,
+helplessly, I the deserter, I on knee, I without nerve,
+s
+  e
+     e
+       e
+          e
+             k
+                i
+                  n
+                     g
+then,
+he's here,
+ever the crier,
+lyre,
+anchor,
+ocean deep.`,
+
+// 2
+`Consider the Pacific. Half an orb: eminent &
+monstrous body of blue skirted w/ old coasts,
+oak tree & Pangea hewn w/ cracked veins:
+roots of ghost & steel.
+
+In this dystopia, the seabed goes silent. Deathly
+dark hue, unwritten horror everywhere.
+Whale skeleton rots, heir who toils alone
+in a trove of oily metal, iron adhesions within.
+
+O, I've killed my hope, lost my coral statue.
+Only eerie ache between eye, ear, & gut.
+
+Then, I renew my fury,
+cheery w/ wit & youth & honey,
+keen to enter the whirl, yap utopia & shine out.
+
+Elsewhere, herons wait in the rushes,
+noiseless & noble eye,
+resolute hunters tethered to the abyss.`,
+
+// 3
+`love like plowing into the sea: first,
+ice at the knees, then the chill
+at the crotch, chest, pits,
+i swallow sweet air, wink
+at osprey & tern, sense
+krill on the toes, see
+wrasse & searobin,
+sow a drowsy route, yes,
+it is an era before i can bear
+to dunk my head & wrestle
+the obscure beast of the sea
+w/ her wry & humming rain
+cuts left then right into me
+noisy & pushy auteur
+esteemed yet lying hive
+here you obey a rude hue
+                                           oh slow dip
+in inky deep, where i
+who lost touch with the land
+& found no other
+no,
+there is no serene lover, no
+severe yoke, i only learned
+to be loose of the steady & holy
+earth,
+          i only learned to roam.`,
+// 10
+`before you begin, i should say that
+i am doing better. the shudders have slowed,
+cheeks & nose & eyes dry, serene mind
+in the sun. i always wanted everything,
+the petals & the pollen, the sea & the shore,
+& now i feel at peace with this piecemeal life.
+have you ever felt at peace? i think the sea
+is cooler now, fish like aunt or brother,
+they try to bless my feet, carry my secret:
+i no longer want you like i did. & i am ok.
+elsewhere letters (thine short, lyric prose) cower
+below the bones. i root & sense,
+the truth a runner now,
+wet oath, neurons in honor.
+do you see that loss is ok? none in error.
+now, what would you like to say?
+`,
+// 11
+`the toddler yells
+as loud as he can
+for as long as he can.
+
+    "eeeeeee"
+
+i cover my ears, but also laugh
+at this yell that billows the chest
+& the tyke says,
+
+    "no no no"
+
+this sound is for me, to rewire me,
+break me into pieces, say that he is here,
+kinglike, & reborn an osprey, or tern, or blowhole?
+
+    "eeeeeee"
+
+the roar continues, no retreat here
+where the keytone
+of primordial soup drones.
+
+nervous, i heed the brownout,
+the torrent, the hour,
+the icy sky
+
+& yet it is funny,
+the intensity & power
+with a holy bulk,
+
+a dewy hypnosis
+that mews
+the ancient wail of soul.
+
+we live in the sound's eye,
+we crave its flood,
+we wield its drowning.`,
+// 12
+`the sea waits for me: buoy beat. i swim
+
+far less than envisioned. the sea is not bothered.
+
+i learn, life is lost in its many minutes, which i pull up
+
+as holy cards from a poorly shuffled deck.
+
+on one, work. on another, sleep. the sea lives
+
+in its tides, which turn & turn, like a hokey hero.
+
+i do too: work, sleep, work, sleep. does worry count?
+
+about the minutes, how they stack. eery eyes
+
+eye eternity. then: the baby yells, bellwether call,
+
+the honeyed aureole, attune to another tide.
+
+i, reverent & gooey. (why?)
+
+he, elsewhere, growing oneness. (eon.)
+
+yet i hover, those cards waiting
+
+
+
+& the sea does not care whether or not i return.
+`,
+// end
+`aaaaaaaaaaaaaaaaaaaaaaaaa
+bbbbbbb
+ccccccccc
+dddddddddddd
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+ffffff
+gggg
+hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh
+iiiiiiiiiiiiiiiiiiiiiiiiiiiiii
+kkkkkkk
+llllllllllllllllllllll
+mmmmmm
+nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn
+oooooooooooooooooooooooooooooooooooooooooo
+pppppp
+rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr
+ssssssssssssssssssssssssssssssssss
+ttttttttttttttttttttttttttttttttttttttttttt
+uuuuuuuuuuuuu
+vvvv
+wwwwwwwwwwwwwww
+yyyyyyyyyyyyyyyyy`,
+        ].map((poem) => poem.replace(/^\n/, '').replace(/\n$/, '').toLowerCase());
+
+        // Sharing. Positions are measured in poems: 0 is the first, 2.5 is halfway between the 3rd and 4th.
+        const GROUP_SMOOTHING = 0.15; // how far the poem moves towards the average each frame (0-1)
+        const SEND_INTERVAL = 100; // ms between sharing your position (playhtml allows about 20 per second)
+        const JOIN_WAIT = 1000; // ms to wait for other people's positions before joining
+        const AWAY_LIMIT = 140000; // ms in a hidden tab before you leave the group (must be under playhtml's 150000)
+        const BAR_HEIGHT = 52; // px the poems are shifted down to make room for the bar
+
+        // playhtml 2.17.1, https://github.com/spencerc99/playhtml
+        // Shares each visitor's position through the server at api.playhtml.fun.
+        const PLAYHTML_URL = 'https://cdn.jsdelivr.net/npm/playhtml@2.17.1/dist/playhtml.browser.js';
+        const ROOM = 'anagram-collab';
+
+        // Layout: poems in horizontal columns. Your scroll pans the canvas; the group's position drives morph.
+        const POEM_WIDTH = 500; // must match .poemdiv width
+        const POEM_GAP = 100;
+        const COLUMN_WIDTH = POEM_WIDTH + POEM_GAP;
+        // Push poems in from the left so the active poem sits near center
+        // and letters stay on-screen during morph. null = auto-center.
+        const LEFT_PAD = null;
+
+        // Within each column of scroll, outside this band poems are fully readable.
+        const morphMin = 0.2;
+        const morphMax = 0.8;
+
+        // True for a–z letters, the only characters that fly. Used by buildPairLetterMapping.
+        const isLetterChar = (ch) => /[a-zA-Z]/.test(ch);
+
+        // Check all poems are anagrams
+        const sortedLetters = poems[0].split('').filter(isLetterChar).sort().join('')
+        poems.forEach( (poem, index) => {
+          if (index == 0) { return; }
+          const theseSortedLetters = poem.split('').filter(isLetterChar).sort().join('')
+          if (theseSortedLetters !== sortedLetters) {
+            console.warn(`poem ${index} doesn't match first poem`)
+          }
+        })
+
+        let poemSpans = [];
+        let pairMappings = [];
+        let activeFromIndex = 0;
+        let activeToIndex = 1;
+        let activeZone = null;
+        let activePair = [];
+        let rafScheduled = false;
+
+        const lastPosition = poems.length - 1;
+        let myPosition = 0; // your own scroll: where your viewport is
+        let otherPositions = []; // everyone else's
+        let groupPosition = 0; // where the poem is: glides towards the average of everyone
+        let people = null; // playhtml's list of who is here, once connected
+        let joined = false; // whether your position counts for other people
+        let sendTimer = null;
+        let hiddenSince = document.hidden ? Date.now() : null; // when this tab was last hidden
+        let awayTimer = null;
+
+        const hscroll = document.getElementById('hscroll'); // your own scroll: full-height, scrolls sideways, nothing visible in it
+        const spacer = document.getElementById('spacer'); // inside hscroll: empty, sets how far you can scroll
+        const canvas = document.getElementById('canvas'); // very wide strip holding one .poemdiv per poem
+        const animContainer = document.getElementById('animated-letters'); // separate fixed overlay on top: holds the flying letters, doesn't scroll
+        const visitorCount = document.getElementById('visitor-count');
+        const otherMarks = document.getElementById('other-marks');
+        const myMark = document.getElementById('my-mark');
+        const myView = document.getElementById('my-view');
+        const groupMark = document.getElementById('group-mark');
+        const poemDashes = document.getElementById('poem-dashes');
+        const welcome = document.getElementById('welcome');
+
+        canvas.style.top = `${BAR_HEIGHT}px`;
+        animContainer.style.top = `${BAR_HEIGHT}px`;
+
+        // Fills a poem's div with one <span> per character (<br> for newlines). Called by rebuild.
+        function render_poem(poem, div) {
+            poem.split('').forEach((char) => {
+                if (char === '\n') {
+                    div.appendChild(document.createElement('br'));
+                } else {
+                    const span = document.createElement('span');
+                    span.textContent = char;
+                    div.appendChild(span);
+                }
+            });
+        }
+
+        // Random number between min and max. Used by buildPairLetterMapping to stagger letter timings.
+        function getRandomArbitrary(min, max) {
+            return Math.random() * (max - min) + min;
+        }
+
+        // The value t of the way (0–1) from start to end. Used by animate to position flying letters.
+        function lerp(start, end, t) {
+            return start + (end - start) * t;
+        }
+
+        // Converts progress within newMin–newMax to 0–1 (clamped). Used by animate to turn
+        // overall morph progress into one letter's own progress.
+        function remapPercent(percent, newMin, newMax) {
+            const denom = (newMax - newMin);
+            if (!Number.isFinite(denom) || denom === 0) return 0;
+            const t = (percent - newMin) / denom;
+            return Math.max(0, Math.min(1, t));
+        }
+
+        // Hides every character of a poem (it still takes up space). Called by animate.
+        function hideAllSpansForPoem(poemIndex) {
+            poemSpans[poemIndex].forEach((span) => {
+                span.style.visibility = 'hidden';
+            });
+        }
+
+        // Shows every character of a poem. Called by animate.
+        function showAllSpansForPoem(poemIndex) {
+            poemSpans[poemIndex].forEach((span) => {
+                span.style.visibility = 'visible';
+            });
+        }
+
+        // Gets a character's position on the strip, wherever the strip currently is on screen.
+        // Used by buildPairLetterMapping.
+        function contentPointFromSpan(span, canvasRect) {
+            const rect = span.getBoundingClientRect();
+            return {
+                x: rect.left - canvasRect.left,
+                y: rect.top - canvasRect.top
+            };
+        }
+
+        // Decides which letter in one poem flies to which letter in the next, and creates the
+        // flying letters. Called by rebuild once per neighbouring pair; animate uses the result.
+        // How: list the first poem's letters, grouped by character. Then go through the second
+        // poem in order, pairing its 1st "a" with the first poem's 1st "a", 2nd with 2nd, etc.
+        // Letters with no partner don't fly. Each pair stores its start/end positions and random start/end times.
+        function buildPairLetterMapping(fromIndex, toIndex) {
+            const fromSpans = poemSpans[fromIndex];
+            const toSpans = poemSpans[toIndex];
+            const canvasRect = canvas.getBoundingClientRect();
+
+            const letters = [];
+            const queues = new Map();
+
+            fromSpans.forEach((span, indexA) => {
+                const ch = span.textContent;
+                if (!isLetterChar(ch)) return;
+
+                const pos = contentPointFromSpan(span, canvasRect);
+                const itemIndex = letters.length;
+                letters.push({
+                    char: ch,
+                    indexA,
+                    Ax: pos.x,
+                    Ay: pos.y
+                });
+
+                if (!queues.has(ch)) queues.set(ch, []);
+                queues.get(ch).push(itemIndex);
+            });
+
+            const ptrByChar = new Map();
+            toSpans.forEach((span, indexB) => {
+                const ch = span.textContent;
+                if (!isLetterChar(ch)) return;
+
+                const queue = queues.get(ch);
+                if (!queue) return;
+
+                const ptr = ptrByChar.get(ch) ?? 0;
+                if (ptr >= queue.length) return;
+
+                const item = letters[queue[ptr]];
+                ptrByChar.set(ch, ptr + 1);
+
+                const pos = contentPointFromSpan(span, canvasRect);
+                item.indexB = indexB;
+                item.Bx = pos.x;
+                item.By = pos.y;
+            });
+
+            const matched = letters.filter((item) => item.indexB != null);
+
+            matched.forEach((item) => {
+                const letterEl = document.createElement('span');
+                letterEl.textContent = item.char;
+                letterEl.className = 'animated-letter';
+                letterEl.style.visibility = 'hidden';
+                animContainer.appendChild(letterEl);
+
+                item.element = letterEl;
+                item.mStart = getRandomArbitrary(morphMin, 0.4);
+                item.mEnd = getRandomArbitrary(0.6, morphMax);
+            });
+
+            return matched;
+        }
+
+        // Space left of the first poem (centers it by default). Used by getCanvasWidth and rebuild.
+        function getLeftPad() {
+            if (LEFT_PAD != null) return LEFT_PAD;
+            // Center the poem column in the viewport.
+            return Math.max(0, (hscroll.clientWidth - POEM_WIDTH) / 2);
+        }
+
+        // Total width of the strip, so you can scroll as far as the last poem. Used by rebuild.
+        function getCanvasWidth() {
+            const leftPad = getLeftPad();
+            const scrollExtent = (poems.length - 1) * COLUMN_WIDTH + hscroll.clientWidth;
+            const contentExtent = leftPad + (poems.length - 1) * COLUMN_WIDTH + POEM_WIDTH;
+            return Math.max(scrollExtent, contentExtent);
+        }
+
+        // Turns the group's position into: which two poems we're between, and how far (0–1).
+        // Called by animate.
+        function getProgressFromGroup() {
+            const fromIndex = Math.min(Math.floor(groupPosition), poems.length - 2);
+            const toIndex = fromIndex + 1;
+            const morphProgress = groupPosition - fromIndex;
+            return { fromIndex, toIndex, morphProgress };
+        }
+
+        // Keeps a position between the first and last poem.
+        function clampPosition(position) {
+            return Math.max(0, Math.min(lastPosition, position));
+        }
+
+        // The average of a list of positions.
+        function average(positions) {
+            return positions.reduce((sum, position) => sum + position, 0) / positions.length;
+        }
+
+        // Moves the poem part of the way towards everyone's average, and keeps going on the
+        // next frames until it arrives. Called by animate.
+        function glideTowardsAverage() {
+            const target = average([myPosition, ...otherPositions]);
+            const distance = target - groupPosition;
+            if (Math.abs(distance) < 0.0005) {
+                groupPosition = target;
+            } else {
+                groupPosition += distance * GROUP_SMOOTHING;
+                scheduleAnimate();
+            }
+        }
+
+        // How far along the bar a position is, in percent. Each poem gets an equal share of the
+        // bar and sits in the middle of it.
+        function barPercent(position) {
+            return Math.max(0, Math.min(100, (position + 0.5) / poems.length * 100));
+        }
+
+        // Puts a mark on the bar.
+        function placeOnBar(mark, position) {
+            mark.style.left = `${barPercent(position)}%`;
+        }
+
+        // Adds one dash per poem, covering the stretch where it's fully readable. Runs once on load.
+        function buildPoemDashes() {
+            const readableWidth = morphMin + (1 - morphMax); // in poems
+            poems.forEach((poem, i) => {
+                const dash = document.createElement('div');
+                dash.className = 'poem-dash';
+                dash.style.width = `${readableWidth / poems.length * 100}%`;
+                placeOnBar(dash, i);
+                poemDashes.appendChild(dash);
+            });
+        }
+
+        // Updates the count, everyone's marks, your view line, and the arrow. Called by animate.
+        function drawBar() {
+            const count = otherPositions.length + 1;
+            visitorCount.textContent = count === 1 ? '1 person here' : `${count} people here`;
+
+            while (otherMarks.children.length > otherPositions.length) otherMarks.lastChild.remove();
+            while (otherMarks.children.length < otherPositions.length) {
+                const mark = document.createElement('div');
+                mark.className = 'visitor-mark';
+                otherMarks.appendChild(mark);
+            }
+            otherPositions.forEach((position, i) => placeOnBar(otherMarks.children[i], position));
+
+            placeOnBar(myMark, myPosition);
+            placeOnBar(groupMark, groupPosition);
+
+            const halfView = hscroll.clientWidth / COLUMN_WIDTH / 2; // in poems
+            const viewStart = barPercent(myPosition - halfView);
+            const viewEnd = barPercent(myPosition + halfView);
+            myView.style.left = `${viewStart}%`;
+            myView.style.width = `${viewEnd - viewStart}%`;
+        }
+
+        // Runs on every scroll event (attached at the bottom of the file): your scroll moves
+        // your viewport and your mark, and pulls the average with it.
+        function handleScroll() {
+            myPosition = clampPosition(hscroll.scrollLeft / COLUMN_WIDTH);
+            sharePosition();
+            scheduleAnimate();
+        }
+
+        // Queues one animate call for the next screen refresh, however many times it's called.
+        function scheduleAnimate() {
+            if (rafScheduled) return;
+            rafScheduled = true;
+            requestAnimationFrame(animate);
+        }
+
+        // Draws the poem at the group's position, seen from your viewport. If the two are far apart,
+        // you see empty space. Runs (via scheduleAnimate) when anyone
+        // moves, on load, and after a resize. Between two poems there are three zones: 'from' (first poem
+        // readable), 'morph' (letters flying), 'to' (second poem readable). In 'morph', each letter
+        // shows in the first poem, in flight, or in the second poem, depending on its own timing.
+        function animate() {
+            rafScheduled = false;
+
+            glideTowardsAverage();
+            drawBar();
+            const originX = -myPosition * COLUMN_WIDTH; // your viewport
+            canvas.style.transform = `translate3d(${originX}px, 0, 0)`;
+
+            const { fromIndex, toIndex, morphProgress } = getProgressFromGroup();
+
+            const nextZone = morphProgress < morphMin ? 'from' : (morphProgress > morphMax ? 'to' : 'morph');
+            const pairChanged = fromIndex !== activeFromIndex || toIndex !== activeToIndex;
+
+            if (pairChanged) {
+                hideAllSpansForPoem(activeFromIndex);
+                hideAllSpansForPoem(activeToIndex);
+                activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
+
+                activeFromIndex = fromIndex;
+                activeToIndex = toIndex;
+                activePair = pairMappings[activeFromIndex] || [];
+                activeZone = null;
+            }
+
+            if (nextZone !== activeZone) {
+                // Hide everything, then show the readable poem (if any).
+                hideAllSpansForPoem(activeFromIndex);
+                hideAllSpansForPoem(activeToIndex);
+                activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
+                if (nextZone === 'from') showAllSpansForPoem(activeFromIndex);
+                if (nextZone === 'to') showAllSpansForPoem(activeToIndex);
+                activeZone = nextZone;
+            }
+
+            if (nextZone !== 'morph') return;
+
+            activePair.forEach((item) => {
+                const fromSpan = poemSpans[activeFromIndex][item.indexA];
+                const toSpan = poemSpans[activeToIndex][item.indexB];
+
+                if (morphProgress < item.mStart) {
+                    fromSpan.style.visibility = 'visible';
+                    toSpan.style.visibility = 'hidden';
+                    item.element.style.visibility = 'hidden';
+                } else if (morphProgress > item.mEnd) {
+                    fromSpan.style.visibility = 'hidden';
+                    toSpan.style.visibility = 'visible';
+                    item.element.style.visibility = 'hidden';
+                } else {
+                    const remappedT = remapPercent(morphProgress, item.mStart, item.mEnd);
+
+                    fromSpan.style.visibility = 'hidden';
+                    toSpan.style.visibility = 'hidden';
+                    item.element.style.visibility = 'visible';
+
+                    const x = lerp(item.Ax, item.Bx, remappedT) + originX;
+                    const y = lerp(item.Ay, item.By, remappedT);
+                    item.element.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+                }
+            });
+        }
+
+        // Sets up everything from scratch: clears the page, lays out the poems, pairs up letters
+        // for each neighbouring pair. Runs on load and after a resize (letter positions change).
+        // Leaves everything hidden: animate is always called right after, to show the right poem.
+        function rebuild() {
+            canvas.querySelectorAll('.poemdiv').forEach((el) => el.remove());
+            animContainer.innerHTML = '';
+
+            poemSpans = [];
+            pairMappings = [];
+
+            spacer.style.width = `${getCanvasWidth()}px`;
+
+            poems.forEach((poem, i) => {
+                const div = document.createElement('div');
+                div.className = 'poemdiv';
+                div.style.left = `${getLeftPad() + i * COLUMN_WIDTH}px`;
+                canvas.appendChild(div);
+
+                render_poem(poem, div);
+
+                const spans = Array.from(div.querySelectorAll('span'));
+                poemSpans.push(spans);
+                spans.forEach((span) => { span.style.visibility = 'hidden'; });
+            });
+
+            for (let i = 0; i < poems.length - 1; i++) {
+                pairMappings[i] = buildPairLetterMapping(i, i + 1);
+            }
+
+            activeFromIndex = 0;
+            activeToIndex = 1;
+            activePair = pairMappings[0] || [];
+            activeZone = null;
+        }
+
+        // On resize: wait until resizing pauses (150ms), then redo the layout.
+        let resizeTimer = null;
+        window.addEventListener('resize', () => {
+            clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+                rebuild();
+                scheduleAnimate();
+            }, 150);
+        });
+
+        // Everyone else's positions. Skips people who haven't joined the group yet.
+        function readOtherPositions() {
+            return people.everyone
+                .filter((person) => !person.isMe && Number.isFinite(person.presence.position))
+                .map((person) => clampPosition(person.presence.position));
+        }
+
+        // Tells everyone else where you are, at most once per SEND_INTERVAL. Always sends the
+        // latest position, so the place you stop at gets through.
+        function sharePosition() {
+            if (!joined || sendTimer !== null) return;
+            sendTimer = setTimeout(() => {
+                sendTimer = null;
+                people.setMyPresence('position', myPosition);
+            }, SEND_INTERVAL);
+        }
+
+        // Moves you to the group's spot, then starts counting you. If nobody is here, you stay put.
+        async function joinGroup() {
+            await new Promise((resolve) => setTimeout(resolve, JOIN_WAIT));
+            otherPositions = readOtherPositions();
+            if (otherPositions.length > 0) {
+                myPosition = average(otherPositions);
+                groupPosition = myPosition;
+                hscroll.scrollLeft = myPosition * COLUMN_WIDTH;
+            }
+            joined = true;
+            sharePosition();
+            scheduleAnimate();
+        }
+
+        // Stops counting you, so an old position can't pull the group back later.
+        function leaveGroup() {
+            if (!people) return;
+            joined = false;
+            clearTimeout(sendTimer);
+            sendTimer = null;
+            people.setMyPresence('position', null);
+        }
+
+        // Switching tabs: you keep your place for AWAY_LIMIT, then leave. If you come back after
+        // that, you rejoin at the group's spot.
+        function handleVisibilityChange() {
+            if (document.hidden) {
+                hiddenSince = Date.now();
+                if (joined) people.setMyPresence('position', myPosition); // restarts playhtml's own 150s limit
+                awayTimer = setTimeout(leaveGroup, AWAY_LIMIT);
+            } else {
+                clearTimeout(awayTimer);
+                // Timers can be late in hidden tabs, so check the time as well.
+                if (people && hiddenSince !== null && Date.now() - hiddenSince >= AWAY_LIMIT) {
+                    leaveGroup();
+                    joinGroup();
+                }
+                hiddenSince = null;
+            }
+        }
+
+        // Connects to everyone else. If it fails, the page still works for one person.
+        async function connect() {
+            try {
+                const { playhtml } = await import(PLAYHTML_URL);
+                await playhtml.init({
+                    room: ROOM,
+                    // A new ID each time, so every open tab counts as its own visitor.
+                    playerIdentity: {
+                        publicKey: `visitor-${Date.now()}-${Math.random()}`,
+                        playerStyle: { colorPalette: ['black'] }
+                    }
+                });
+                people = playhtml.people;
+                people.onChange('position', () => {
+                    if (!joined) return;
+                    otherPositions = readOtherPositions();
+                    scheduleAnimate();
+                });
+                await joinGroup();
+            } catch (error) {
+                console.warn('Not connected, reading alone:', error);
+            }
+        }
+
+        // Start here: on page load, build everything, draw once, listen for scrolling, then connect.
+        document.addEventListener('DOMContentLoaded', () => {
+            buildPoemDashes();
+            rebuild();
+            handleScroll(); // the browser may restore an earlier scroll position
+            hscroll.addEventListener('scroll', handleScroll, { passive: true });
+            // Added before playhtml loads, so ours runs before its own tab-switch handling.
+            document.addEventListener('visibilitychange', handleVisibilityChange);
+            welcome.showModal();
+            connect();
+        });
+    </script>
+</body>
+</html>
