@@ -229,6 +229,8 @@ then,
          a hush.`
         ].map((poem) => poem.replace(/^\n/, '').replace(/\n$/, '').toLowerCase());
 
+
+
         // Layout: poems in horizontal columns. Scroll pans the canvas AND drives morph.
         const POEM_WIDTH = 500; // must match .poemdiv width
         const POEM_GAP = 100;
@@ -241,7 +243,18 @@ then,
         const morphMin = 0.2;
         const morphMax = 0.8;
 
+        // True for a–z letters, the only characters that fly. Used by buildPairLetterMapping.
         const isLetterChar = (ch) => /[a-zA-Z]/.test(ch);
+
+        // Check all poems are anagrams
+        const sortedLetters = poems[0].split('').filter(isLetterChar).sort().join('')
+        poems.forEach( (poem, index) => {
+          if (index == 0) { return; }
+          const theseSortedLetters = poem.split('').filter(isLetterChar).sort().join('')
+          if (theseSortedLetters !== sortedLetters) {
+            console.warn(`poem ${index} doesn't match first poem`)
+          }
+        })
 
         let poemDivs = [];
         let poemSpans = [];
@@ -252,10 +265,11 @@ then,
         let activePair = [];
         let rafScheduled = false;
 
-        const hscroll = document.getElementById('hscroll');
-        const canvas = document.getElementById('canvas');
-        const animContainer = document.getElementById('animated-letters');
+        const hscroll = document.getElementById('hscroll'); // outer window: full-height, scrolls sideways
+        const canvas = document.getElementById('canvas'); // inside hscroll: very wide strip holding one .poemdiv per poem
+        const animContainer = document.getElementById('animated-letters'); // separate fixed overlay on top: holds the flying letters, doesn't scroll
 
+        // Fills a poem's div with one <span> per character (<br> for newlines). Called by rebuild.
         function render_poem(poem, div) {
             poem.split('').forEach((char) => {
                 if (char === '\n') {
@@ -269,14 +283,18 @@ then,
             });
         }
 
+        // Random number between min and max. Used by buildPairLetterMapping to stagger letter timings.
         function getRandomArbitrary(min, max) {
             return Math.random() * (max - min) + min;
         }
 
+        // The value t of the way (0–1) from start to end. Used by animate to position flying letters.
         function lerp(start, end, t) {
             return start + (end - start) * t;
         }
 
+        // Converts progress within newMin–newMax to 0–1 (clamped). Used by animate to turn
+        // overall morph progress into one letter's own progress.
         function remapPercent(percent, newMin, newMax) {
             const denom = (newMax - newMin);
             if (!Number.isFinite(denom) || denom === 0) return 0;
@@ -284,12 +302,14 @@ then,
             return Math.max(0, Math.min(1, t));
         }
 
+        // Hides every character of a poem (it still takes up space). Called by animate and rebuild.
         function hideAllSpansForPoem(poemIndex) {
             poemSpans[poemIndex].forEach((span) => {
                 span.style.visibility = 'hidden';
             });
         }
 
+        // Shows every character of a poem. Called by animate and rebuild.
         function showAllSpansForPoem(poemIndex) {
             poemSpans[poemIndex].forEach((span) => {
                 span.style.visibility = 'visible';
@@ -297,6 +317,7 @@ then,
         }
 
         // Content-space coords: X increases along the scroll track, independent of scrollLeft.
+        // Gets a character's position on the strip. Used by buildPairLetterMapping.
         function contentPointFromSpan(span, hscrollRect, scrollLeft) {
             const rect = span.getBoundingClientRect();
             return {
@@ -305,6 +326,11 @@ then,
             };
         }
 
+        // Decides which letter in one poem flies to which letter in the next, and creates the
+        // flying letters. Called by rebuild once per neighbouring pair; animate uses the result.
+        // How: list the first poem's letters, grouped by character. Then go through the second
+        // poem in order, pairing its 1st "a" with the first poem's 1st "a", 2nd with 2nd, etc.
+        // Letters with no partner don't fly. Each pair stores its start/end positions and random start/end times.
         function buildPairLetterMapping(fromIndex, toIndex) {
             const fromSpans = poemSpans[fromIndex];
             const toSpans = poemSpans[toIndex];
@@ -374,12 +400,14 @@ then,
             return matched;
         }
 
+        // Space left of the first poem (centers it by default). Used by getCanvasWidth and rebuild.
         function getLeftPad() {
             if (LEFT_PAD != null) return LEFT_PAD;
             // Center the poem column in the viewport.
             return Math.max(0, (hscroll.clientWidth - POEM_WIDTH) / 2);
         }
 
+        // Total width of the strip, so you can scroll as far as the last poem. Used by rebuild.
         function getCanvasWidth() {
             const leftPad = getLeftPad();
             const scrollExtent = (poems.length - 1) * COLUMN_WIDTH + hscroll.clientWidth;
@@ -388,6 +416,8 @@ then,
         }
 
         // Scroll-only: pans poems AND drives morph. Swap later for server X.
+        // Turns scroll position into: which two poems we're between, and how far (0–1).
+        // Called by animate.
         function getProgressFromScroll() {
             const maxGlobalT = poems.length - 1;
             const globalT = Math.max(0, Math.min(maxGlobalT, hscroll.scrollLeft / COLUMN_WIDTH));
@@ -397,16 +427,22 @@ then,
             return { fromIndex, toIndex, morphProgress };
         }
 
+        // Queues one animate call for the next screen refresh, however many scroll events fire. Called by onScroll.
         function scheduleAnimate() {
             if (rafScheduled) return;
             rafScheduled = true;
             requestAnimationFrame(animate);
         }
 
+        // Runs on every scroll event (attached at the bottom of the file).
         function onScroll() {
             scheduleAnimate();
         }
 
+        // Draws the page for the current scroll position. Runs on scroll (via scheduleAnimate),
+        // on load, and after a resize. Between two poems there are three zones: 'from' (first poem
+        // readable), 'morph' (letters flying), 'to' (second poem readable). In 'morph', each letter
+        // shows in the first poem, in flight, or in the second poem, depending on its own timing.
         function animate() {
             rafScheduled = false;
 
@@ -478,6 +514,9 @@ then,
             });
         }
 
+        // Sets up everything from scratch: clears the page, lays out the poems, pairs up letters
+        // for each neighbouring pair, and shows the first poem. Runs on load and after a resize
+        // (letter positions change). animate is always called right after, to match the scroll position.
         function rebuild() {
             canvas.querySelectorAll('.poemdiv').forEach((el) => el.remove());
             animContainer.innerHTML = '';
@@ -517,6 +556,7 @@ then,
             activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
         }
 
+        // On resize: wait until resizing pauses (150ms), then redo the layout.
         let resizeTimer = null;
         window.addEventListener('resize', () => {
             if (resizeTimer) clearTimeout(resizeTimer);
@@ -526,6 +566,7 @@ then,
             }, 150);
         });
 
+        // Start here: on page load, build everything, draw once, then listen for scrolling.
         document.addEventListener('DOMContentLoaded', () => {
             rebuild();
             animate();
