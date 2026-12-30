@@ -229,8 +229,6 @@ then,
          a hush.`
         ].map((poem) => poem.replace(/^\n/, '').replace(/\n$/, '').toLowerCase());
 
-
-
         // Layout: poems in horizontal columns. Scroll pans the canvas AND drives morph.
         const POEM_WIDTH = 500; // must match .poemdiv width
         const POEM_GAP = 100;
@@ -256,7 +254,6 @@ then,
           }
         })
 
-        let poemDivs = [];
         let poemSpans = [];
         let pairMappings = [];
         let activeFromIndex = 0;
@@ -277,7 +274,6 @@ then,
                 } else {
                     const span = document.createElement('span');
                     span.textContent = char;
-                    span.className = char.match(/[a-zA-Z]/) ? 'letter' : 'static';
                     div.appendChild(span);
                 }
             });
@@ -302,14 +298,14 @@ then,
             return Math.max(0, Math.min(1, t));
         }
 
-        // Hides every character of a poem (it still takes up space). Called by animate and rebuild.
+        // Hides every character of a poem (it still takes up space). Called by animate.
         function hideAllSpansForPoem(poemIndex) {
             poemSpans[poemIndex].forEach((span) => {
                 span.style.visibility = 'hidden';
             });
         }
 
-        // Shows every character of a poem. Called by animate and rebuild.
+        // Shows every character of a poem. Called by animate.
         function showAllSpansForPoem(poemIndex) {
             poemSpans[poemIndex].forEach((span) => {
                 span.style.visibility = 'visible';
@@ -340,7 +336,6 @@ then,
             const letters = [];
             const queues = new Map();
 
-            let letterIndexA = 0;
             fromSpans.forEach((span, indexA) => {
                 const ch = span.textContent;
                 if (!isLetterChar(ch)) return;
@@ -348,13 +343,10 @@ then,
                 const pos = contentPointFromSpan(span, hscrollRect, scrollLeft);
                 const itemIndex = letters.length;
                 letters.push({
-                    type: 'letter',
                     char: ch,
                     indexA,
-                    letterIndexA: letterIndexA++,
                     Ax: pos.x,
-                    Ay: pos.y,
-                    mapped: false
+                    Ay: pos.y
                 });
 
                 if (!queues.has(ch)) queues.set(ch, []);
@@ -367,7 +359,7 @@ then,
                 if (!isLetterChar(ch)) return;
 
                 const queue = queues.get(ch);
-                if (!queue || queue.length === 0) return;
+                if (!queue) return;
 
                 const ptr = ptrByChar.get(ch) ?? 0;
                 if (ptr >= queue.length) return;
@@ -377,10 +369,8 @@ then,
 
                 const pos = contentPointFromSpan(span, hscrollRect, scrollLeft);
                 item.indexB = indexB;
-                item.letterIndexB = ptr;
                 item.Bx = pos.x;
                 item.By = pos.y;
-                item.mapped = true;
             });
 
             const matched = letters.filter((item) => item.indexB != null);
@@ -423,20 +413,16 @@ then,
             const globalT = Math.max(0, Math.min(maxGlobalT, hscroll.scrollLeft / COLUMN_WIDTH));
             const fromIndex = Math.min(Math.floor(globalT), poems.length - 2);
             const toIndex = fromIndex + 1;
-            const morphProgress = Math.max(0, Math.min(1, globalT - fromIndex));
+            const morphProgress = globalT - fromIndex;
             return { fromIndex, toIndex, morphProgress };
         }
 
-        // Queues one animate call for the next screen refresh, however many scroll events fire. Called by onScroll.
+        // Runs on every scroll event (attached at the bottom of the file). Queues one animate call
+        // for the next screen refresh, however many scroll events fire.
         function scheduleAnimate() {
             if (rafScheduled) return;
             rafScheduled = true;
             requestAnimationFrame(animate);
-        }
-
-        // Runs on every scroll event (attached at the bottom of the file).
-        function onScroll() {
-            scheduleAnimate();
         }
 
         // Draws the page for the current scroll position. Runs on scroll (via scheduleAnimate),
@@ -463,19 +449,12 @@ then,
             }
 
             if (nextZone !== activeZone) {
-                if (nextZone === 'from') {
-                    showAllSpansForPoem(activeFromIndex);
-                    hideAllSpansForPoem(activeToIndex);
-                    activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
-                } else if (nextZone === 'to') {
-                    showAllSpansForPoem(activeToIndex);
-                    hideAllSpansForPoem(activeFromIndex);
-                    activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
-                } else {
-                    hideAllSpansForPoem(activeFromIndex);
-                    hideAllSpansForPoem(activeToIndex);
-                    activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
-                }
+                // Hide everything, then show the readable poem (if any).
+                hideAllSpansForPoem(activeFromIndex);
+                hideAllSpansForPoem(activeToIndex);
+                activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
+                if (nextZone === 'from') showAllSpansForPoem(activeFromIndex);
+                if (nextZone === 'to') showAllSpansForPoem(activeToIndex);
                 activeZone = nextZone;
             }
 
@@ -515,13 +494,12 @@ then,
         }
 
         // Sets up everything from scratch: clears the page, lays out the poems, pairs up letters
-        // for each neighbouring pair, and shows the first poem. Runs on load and after a resize
-        // (letter positions change). animate is always called right after, to match the scroll position.
+        // for each neighbouring pair. Runs on load and after a resize (letter positions change).
+        // Leaves everything hidden: animate is always called right after, to show the right poem.
         function rebuild() {
             canvas.querySelectorAll('.poemdiv').forEach((el) => el.remove());
             animContainer.innerHTML = '';
 
-            poemDivs = [];
             poemSpans = [];
             pairMappings = [];
 
@@ -530,12 +508,10 @@ then,
             poems.forEach((poem, i) => {
                 const div = document.createElement('div');
                 div.className = 'poemdiv';
-                div.id = `poem-${i}`;
                 div.style.left = `${getLeftPad() + i * COLUMN_WIDTH}px`;
                 canvas.appendChild(div);
 
                 render_poem(poem, div);
-                poemDivs.push(div);
 
                 const spans = Array.from(div.querySelectorAll('span'));
                 poemSpans.push(spans);
@@ -550,16 +526,12 @@ then,
             activeToIndex = 1;
             activePair = pairMappings[0] || [];
             activeZone = null;
-
-            showAllSpansForPoem(activeFromIndex);
-            hideAllSpansForPoem(activeToIndex);
-            activePair.forEach((item) => { item.element.style.visibility = 'hidden'; });
         }
 
         // On resize: wait until resizing pauses (150ms), then redo the layout.
         let resizeTimer = null;
         window.addEventListener('resize', () => {
-            if (resizeTimer) clearTimeout(resizeTimer);
+            clearTimeout(resizeTimer);
             resizeTimer = setTimeout(() => {
                 rebuild();
                 animate();
@@ -570,7 +542,7 @@ then,
         document.addEventListener('DOMContentLoaded', () => {
             rebuild();
             animate();
-            hscroll.addEventListener('scroll', onScroll, { passive: true });
+            hscroll.addEventListener('scroll', scheduleAnimate, { passive: true });
         });
     </script>
 </body>
