@@ -56,7 +56,7 @@
         }
 
         /* A map of the whole piece, first poem to last, always as wide as the window.
-           Vertical marks are people, horizontal lines are places, the arrow is the poem. */
+           Figures are people, dashes are where the poems are, the arrow is the poem now. */
         #presence-bar {
             position: fixed;
             top: 0;
@@ -71,28 +71,29 @@
             z-index: 20;
         }
 
-        /* Level with the people marks. */
+        /* Level with the figures. */
         #visitor-count {
-            padding-top: 14px;
+            padding-top: 15px;
             white-space: nowrap;
         }
 
         #presence-track {
             position: relative;
             flex: 1;
-            height: 52px;
+            height: 56px;
         }
 
         .visitor-mark {
             position: absolute;
-            top: 16px;
-            width: 2px;
-            height: 10px;
-            margin-left: -1px;
-            background: #aaa;
+            top: 14px;
+            width: 10px;
+            height: 16px;
+            margin-left: -5px;
+            fill: none;
+            stroke: #aaa;
         }
 
-        /* Your mark with "you" above it. */
+        /* Your figure with "you" above it. */
         #my-mark {
             position: absolute;
             top: 0;
@@ -101,30 +102,21 @@
 
         #my-mark .visitor-mark {
             left: 50%;
-            background: black;
+            stroke: black;
         }
 
-        /* How much of the piece your window shows. */
-        #my-view {
-            position: absolute;
-            top: 19px;
-            height: 4px;
-            background: black;
-        }
-
-        /* Where each poem is fully readable. */
+        /* Where each poem is fully readable. Colored by colorPoemDashes. */
         .poem-dash {
             position: absolute;
-            top: 29px;
+            top: 33px;
             height: 2px;
             transform: translateX(-50%);
-            background: #ccc;
         }
 
         /* The arrow with "poem" below it. */
         #group-mark {
             position: absolute;
-            top: 38px;
+            top: 42px;
             transform: translateX(-50%);
         }
 
@@ -140,7 +132,7 @@
 
         #welcome {
             max-width: 360px;
-            border: none;
+            border: 1px solid black;
             background: white;
             color: black;
         }
@@ -161,15 +153,19 @@
         <div id="presence-track">
             <div id="poem-dashes"></div>
             <div id="other-marks"></div>
-            <div id="my-view"></div>
-            <div id="my-mark">you<div class="visitor-mark"></div></div>
+            <div id="my-mark">you
+                <svg class="visitor-mark" viewBox="0 0 10 16">
+                    <circle cx="5" cy="3" r="2" />
+                    <path d="M5 5V10 M1 7H9 M5 10L2 15 M5 10L8 15" />
+                </svg>
+            </div>
             <div id="group-mark"><div id="group-arrow"></div>poem</div>
         </div>
     </div>
     <dialog id="welcome">
-        <p>You are reading with everyone else who is here.</p>
-        <p>Scroll left/right to move. The poem is at the average of everyone's position. If you can't see it, scroll to the arrow.</p>
-        <p>The bar at the top is a map. The black line is what you can see, the grey marks are other people, and the dashes are where the poems come together.</p>
+        <p>You are reading these anagram poems with everyone else who is here.</p>
+        <p>Scroll left/right to move.</p>
+        <p>The bar at the top is a map. You are the black figure and other visitors are in grey. Group together to find the poems.</p>
         <form method="dialog"><button>begin</button></form>
     </dialog>
     <script>
@@ -422,7 +418,10 @@ yyyyyyyyyyyyyyyyy`,
         const SEND_INTERVAL = 100; // ms between sharing your position (playhtml allows about 20 per second)
         const JOIN_WAIT = 1000; // ms to wait for other people's positions before joining
         const AWAY_LIMIT = 140000; // ms in a hidden tab before you leave the group (must be under playhtml's 150000)
-        const BAR_HEIGHT = 52; // px the poems are shifted down to make room for the bar
+        const BAR_HEIGHT = 56; // px the poems are shifted down to make room for the bar
+        const DASH_COLOR = '#ccc'; // the poem isn't here
+        const DASH_MORPH_COLOR = '#666'; // letters are flying between these two poems
+        const DASH_READABLE_COLOR = 'black'; // the whole poem is here
 
         // playhtml 2.17.1, https://github.com/spencerc99/playhtml
         // Shares each visitor's position through the server at api.playhtml.fun.
@@ -479,7 +478,6 @@ yyyyyyyyyyyyyyyyy`,
         const visitorCount = document.getElementById('visitor-count');
         const otherMarks = document.getElementById('other-marks');
         const myMark = document.getElementById('my-mark');
-        const myView = document.getElementById('my-view');
         const groupMark = document.getElementById('group-mark');
         const poemDashes = document.getElementById('poem-dashes');
         const welcome = document.getElementById('welcome');
@@ -680,27 +678,31 @@ yyyyyyyyyyyyyyyyy`,
             });
         }
 
-        // Updates the count, everyone's marks, your view line, and the arrow. Called by animate.
+        // Updates the count, everyone's figures, and the arrow. Called by animate.
         function drawBar() {
             const count = otherPositions.length + 1;
             visitorCount.textContent = count === 1 ? '1 person here' : `${count} people here`;
 
             while (otherMarks.children.length > otherPositions.length) otherMarks.lastChild.remove();
             while (otherMarks.children.length < otherPositions.length) {
-                const mark = document.createElement('div');
-                mark.className = 'visitor-mark';
-                otherMarks.appendChild(mark);
+                otherMarks.appendChild(myMark.querySelector('.visitor-mark').cloneNode(true));
             }
             otherPositions.forEach((position, i) => placeOnBar(otherMarks.children[i], position));
 
             placeOnBar(myMark, myPosition);
             placeOnBar(groupMark, groupPosition);
+        }
 
-            const halfView = hscroll.clientWidth / COLUMN_WIDTH / 2; // in poems
-            const viewStart = barPercent(myPosition - halfView);
-            const viewEnd = barPercent(myPosition + halfView);
-            myView.style.left = `${viewStart}%`;
-            myView.style.width = `${viewEnd - viewStart}%`;
+        // Black for the poem that's readable now, dark grey for the two that letters are flying
+        // between, light grey for the rest. Called by animate.
+        function colorPoemDashes(fromIndex, toIndex, zone) {
+            Array.from(poemDashes.children).forEach((dash, i) => {
+                let color = DASH_COLOR;
+                if (zone === 'morph' && (i === fromIndex || i === toIndex)) color = DASH_MORPH_COLOR;
+                if (zone === 'from' && i === fromIndex) color = DASH_READABLE_COLOR;
+                if (zone === 'to' && i === toIndex) color = DASH_READABLE_COLOR;
+                dash.style.background = color;
+            });
         }
 
         // Runs on every scroll event (attached at the bottom of the file): your scroll moves
@@ -734,6 +736,7 @@ yyyyyyyyyyyyyyyyy`,
             const { fromIndex, toIndex, morphProgress } = getProgressFromGroup();
 
             const nextZone = morphProgress < morphMin ? 'from' : (morphProgress > morphMax ? 'to' : 'morph');
+            colorPoemDashes(fromIndex, toIndex, nextZone);
             const pairChanged = fromIndex !== activeFromIndex || toIndex !== activeToIndex;
 
             if (pairChanged) {
