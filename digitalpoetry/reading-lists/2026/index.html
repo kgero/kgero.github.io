@@ -21,10 +21,44 @@
     p.bot {
         color: #303030;
     }
+    #booklist {
+        position: relative;
+    }
+    .standing {
+        position: absolute;
+        white-space: nowrap;
+    }
+    .standing p.top {
+        margin-top: 0;
+    }
+    #genre {
+        position: fixed;
+        top: 8pt;
+        right: 8pt;
+    }
+    /* Text lines of neighbouring books overlap, so only the spine reacts to the mouse. */
+    .book {
+        pointer-events: none;
+    }
+    p.mid {
+        position: relative;
+        width: fit-content;
+        pointer-events: auto;
+    }
+    /* Covers the thin gaps between spines, so hovering doesn't flicker. */
+    p.mid::after {
+        content: "";
+        position: absolute;
+        inset: -3pt 0;
+    }
 
 </style>
 <body>
     <script>
+    const STANDING_BOOK_COUNT = 7; // how many of the newest books stand beside the stack
+    const LEAN_DEGREES = 5; // how far the standing books tilt left, towards the stack
+    const FADED_OPACITY = 0.25; // how visible the other genres are while hovering a book
+
     const books = [
       {
           "title": "Stag Dance",
@@ -323,7 +357,8 @@
 
 
 
-    const isLetter = (char) => /^[a-zA-Z]$/.test(char);
+    // True for any title character, including punctuation: anything that isn't a block like ▉ or ▓.
+    const isLetter = (char) => /^[^\u2580-\u259F]$/.test(char);
 
     function getRandomInt(min, max) {
       const minCeiled = Math.ceil(min);
@@ -343,7 +378,7 @@
     }
 
     function getBlocksLeftText(book_length, title_length) {
-      let pre_blocks = getRandomInt(3,13);
+      let pre_blocks = Math.min(getRandomInt(3,13), book_length - title_length);
       let post_blocks = book_length - title_length - pre_blocks;
       if (post_blocks < 0) {
         console.log("too long...");
@@ -351,54 +386,126 @@
       return { pre_blocks, post_blocks };
     }
 
+    // Name a genre in the top right and fade the books from other genres.
+    function showGenre(genre) {
+      document.getElementById("genre").innerText = genre;
+      document.querySelectorAll(".book").forEach((book) => {
+        book.style.opacity = book.dataset.genre === genre ? 1 : FADED_OPACITY;
+      });
+    }
+
+    // Empty the genre label and show every book fully again.
+    function clearGenre() {
+      document.getElementById("genre").innerText = "";
+      document.querySelectorAll(".book").forEach((book) => {
+        book.style.opacity = 1;
+      });
+    }
+
+    // Draw one book as three lines of text: top edge, spine, bottom edge.
+    function makeBook(book_obj, spacer) {
+      const genre = book_obj.tags[0];
+      const book = document.createElement("div");
+      book.classList.add("book");
+      book.dataset.genre = genre;
+
+      let title_length = book_obj.title.length;
+      let book_length = getRandomInt(book_l_min, book_l_max);
+      if (book_length < title_length) {
+        console.log("too long: ", book_obj.title);
+        return book;
+      }
+
+      let palette = palettes[genre];
+
+      const { pre_blocks, post_blocks } =
+        Math.random() < 0.5
+          ? getBlocksCenterText(book_length, title_length)
+          : getBlocksLeftText(book_length, title_length);
+
+
+      let block = getRandomEl(blocks);
+      let spine = block.repeat(pre_blocks) + book_obj.title + block.repeat(post_blocks);
+
+      const p1 = document.createElement("p");
+      const p2 = document.createElement("p");
+      const p3 = document.createElement("p");
+
+      p1.classList.add("top");
+      p2.classList.add("mid");
+      p3.classList.add("bot");
+
+      p1.innerText = "\u00A0".repeat(spacer) + linelo.repeat(book_length);
+      p2.innerText = "\u00A0".repeat(spacer);
+      p3.innerText = "\u00A0".repeat(spacer) + linehi.repeat(book_length);
+
+      for (const char of spine) {
+        const span = document.createElement("span");
+        span.innerText = char;
+        if (!isLetter(char)) {
+          span.style.color = getRandomEl(palette);
+        } else { span.style.color = "black"; }
+
+        p2.append(span);
+      };
+      p2.addEventListener("mouseenter", () => showGenre(genre));
+      p2.addEventListener("mouseleave", clearGenre);
+
+      book.append(p1, p2, p3);
+      return book;
+    }
+
+    // Stand books to the right of the stack, leaning left against it.
+    function standBooks(standing_books, booklist) {
+      const lean = LEAN_DEGREES * Math.PI / 180;
+      const origin = booklist.getBoundingClientRect();
+      const stacked_spines = [...booklist.querySelectorAll(".mid")];
+      const spine_boxes = stacked_spines.map((spine) => spine.getBoundingClientRect());
+      const floor = spine_boxes.at(-1).bottom;
+      const thickness = spine_boxes[1].top - spine_boxes[0].top;
+
+      const standing = standing_books.map((book_obj) => {
+        const book = makeBook(book_obj, 0);
+        book.classList.add("standing");
+        booklist.append(book);
+        return book;
+      });
+
+      // Find the leftmost spot on the floor where the leaning books clear every stacked book they reach.
+      const reach = Math.max(...standing.map((book) => book.offsetWidth)) * Math.cos(lean);
+      let foot = 0;
+      stacked_spines.forEach((spine, i) => {
+        if (floor - spine_boxes[i].bottom > reach) return;
+        const height = Math.min(floor - spine_boxes[i].top, reach);
+        const right = spine.lastChild.getBoundingClientRect().right;
+        foot = Math.max(foot, right + height * Math.tan(lean));
+      });
+
+      // Turn each book around its bottom right corner, which becomes the corner on the floor.
+      standing.forEach((book) => {
+        const spine = book.querySelector(".mid");
+        const spine_bottom = spine.offsetTop + spine.offsetHeight;
+        book.style.left = (foot - origin.left - book.offsetWidth) + "px";
+        book.style.top = (floor - origin.top - spine_bottom) + "px";
+        book.style.transformOrigin = `100% ${spine_bottom}px`;
+        book.style.transform = `rotate(${90 - LEAN_DEGREES}deg)`;
+        foot += thickness / Math.cos(lean);
+      });
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       const booklist = document.getElementById("booklist");
-      const invertedbooks = books.toReversed();
-      invertedbooks.forEach((book_obj) => {
-        let title_length = book_obj.title.length;
-        let book_length = getRandomInt(book_l_min, book_l_max);
-        if (book_length < title_length) {
-          console.log("too long: ", book_obj.title);
-          return;
-        }
+      const stack_count = books.length - STANDING_BOOK_COUNT;
+      const stacked_books = books.slice(0, stack_count).toReversed();
+      const standing_books = books.slice(stack_count);
 
-        let palette = palettes[book_obj.tags[0]];
-
-        const { pre_blocks, post_blocks } =
-          Math.random() < 0.5
-            ? getBlocksCenterText(book_length, title_length)
-            : getBlocksLeftText(book_length, title_length);
-
-
-        let block = getRandomEl(blocks);
-        let spine = block.repeat(pre_blocks) + book_obj.title + block.repeat(post_blocks);
-        let spacer = getRandomInt(0, book_space);
-
-        const p1 = document.createElement("p");
-        const p2 = document.createElement("p");
-        const p3 = document.createElement("p");
-
-        p1.classList.add("top");
-        p2.classList.add("mid");
-        p3.classList.add("bot");
-
-        p1.innerText = "\u00A0".repeat(spacer) + linelo.repeat(book_length);
-        p2.innerText = "\u00A0".repeat(spacer);
-        p3.innerText = "\u00A0".repeat(spacer) + linehi.repeat(book_length);
-
-        for (const char of spine) {
-          const span = document.createElement("span");
-          span.innerText = char;
-          if (!isLetter(char)) {
-            span.style.color = getRandomEl(palette);
-          } else { span.style.color = "black"; }
-
-          p2.append(span);
-        };
-        booklist.append(p1,p2,p3);
+      stacked_books.forEach((book_obj) => {
+        booklist.append(makeBook(book_obj, getRandomInt(0, book_space)));
       });
+      if (standing_books.length > 0) standBooks(standing_books, booklist);
     });
     </script>
+    <div id="genre"></div>
     <div id="main">
         <div id="booklist">
 
