@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title></title>
+</head>
+<style>
+
+    body {
+        font-family: monospace;
+        font-size: 8pt;
+    }
+    p {
+        margin: 0pt;
+    }
+    p.top {
+        margin-top: -14pt;
+        color: #303030;
+    }
+    p.bot {
+        color: #303030;
+    }
+
+</style>
+<body>
+    <script>
+    const books = [
+      {
+          "title": "Stag Dance",
+          "author": "Torrey Peters",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "The Happiness Trap",
+          "author": "Russ Harris",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Good Morning, Monster",
+          "author": "Catherine Gildiner",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Lessons in Chemistry",
+          "author": "Bonnie Garmus",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "The Swan Book",
+          "author": "Alexis Wright",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "What We Can Know",
+          "author": "Ian McEwan",
+          "date_added": "Sat, 10 Jan 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Thread: A Caesarean Story",
+          "author": "Hannah Marsh",
+          "date_added": "Sun, 05 Apr 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Sky",
+          "author": "George Genovese",
+          "date_added": "Sun, 05 Apr 2026",
+          "date_finished": "Sun, 05 Apr 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "Hunt, Gather, Parent",
+          "author": "Michaeleen Doucleff",
+          "date_added": "Thu, 09 Apr 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "You Better Be Lightning",
+          "author": "Andrea Gibson",
+          "date_added": "Sat, 11 Apr 2026",
+          "date_finished": "Sat, 11 Apr 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "Heaven",
+          "author": "Mieko Kawakami",
+          "date_added": "Sat, 02 May 2026",
+          "date_finished": "Sat, 02 May 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "People with No Charisma",
+          "author": "Jente Posthuma",
+          "date_added": "Fri, 08 May 2026",
+          "date_finished": "Fri, 08 May 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Sisters in Yellow",
+          "author": "Mieko Kawakami",
+          "date_added": "Mon, 25 May 2026",
+          "date_finished": "Mon, 25 May 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Dopamine Kids",
+          "author": "Michaeleen Doucleff",
+          "date_added": "Wed, 27 May 2026",
+          "date_finished": "Tue, 26 May 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "X^n",
+          "author": "Carol Jenkins",
+          "date_added": "Thu, 28 May 2026",
+          "date_finished": "Thu, 28 May 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "Shifting the Silence",
+          "author": "Etel Adnan",
+          "date_added": "Sat, 06 Jun 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "The Rot",
+          "author": "Evelyn Araluen",
+          "date_added": "Fri, 12 Jun 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "The Psychology of Money",
+          "author": "Morgan Housel",
+          "date_added": "Sat, 12 Jun 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Rock Flight",
+          "author": "Hasib Hourani",
+          "date_added": "Sun, 21 Jun 2026",
+          "date_finished": "Sun, 21 Jun 2026",
+          "tags": ["poetry"],
+          "notes": ""
+      },
+      {
+          "title": "A Swim in a Pond in the Rain",
+          "author": "George Saunders",
+          "date_added": "Wed, 19 Aug 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Culpability",
+          "author": "Bruce Holsinger",
+          "date_added": "Wed, 19 Aug 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Regretting Motherhood",
+          "author": "Orna Donath",
+          "date_added": "Wed, 19 Aug 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Chemistry",
+          "author": "Weike Wang",
+          "date_added": "Wed, 19 Aug 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Give Me Your Hand",
+          "author": "Megan Abbott",
+          "date_added": "Wed, 19 Aug 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "We Were Forbidden",
+          "author": "Jacqueline Harpman",
+          "date_added": "Fri, 28 Aug 2026",
+          "date_finished": "Fri, 28 Aug 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Still Born",
+          "author": "Guadelupe Nettel",
+          "date_added": "Thu, 10 Sep 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Pale Fire",
+          "author": "Vladimir Nabokov",
+          "date_added": "Fri, 13 Nov 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "The Passion",
+          "author": "Jeanette Winterson",
+          "date_added": "Fri, 13 Nov 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Griefdogg",
+          "author": "Michael Winkler",
+          "date_added": "Fri, 13 Nov 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Dark Emu",
+          "author": "Bruce Pascoe",
+          "date_added": "Fri, 13 Nov 2026",
+          "date_finished": "Thu, 12 Nov 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      }
+      ,
+      {
+          "title": "The Pleasure of the Text",
+          "author": "Roland Barthes",
+          "date_added": "Sun, 15 Nov 2026",
+          "date_finished": "Fri, 13 Nov 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Empire of AI",
+          "author": "Karen Hao",
+          "date_added": "Sun, 15 Nov 2026",
+          "date_finished": "Sun, 15 Nov 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Trip: Psychedelics, Alienation, and Change",
+          "author": "Tao Lin",
+          "date_added": "Sat, 05 Dec 2026",
+          "date_finished": "Sat, 05 Nov 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Always Was, Always Will Be",
+          "author": "Thomas Mayo",
+          "date_added": "Sat, 19 Dec 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Speculative Ecology",
+          "author": "Claire Colebrook",
+          "date_added": "Sat, 19 Dec 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      },
+      {
+          "title": "Gender Theory",
+          "author": "Madeline Docherty",
+          "date_added": "Wed, 23 Dec 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Sympathy Tokyo Tower",
+          "author": "Rie Qudan",
+          "date_added": "Wed, 23 Dec 2026",
+          "tags": ["novel"],
+          "notes": ""
+      },
+      {
+          "title": "Are You My Mother?",
+          "author": "Alison Bechdel",
+          "date_added": "Thu, 31 Dec 2026",
+          "tags": ["nonfiction"],
+          "notes": ""
+      }
+    ];
+    const stars = "☀★☸☼⚛⚙⚝⛧⛭⛯✡✦✧✩✫✬🝎⚬◦●◎⋄⋅⋆◌✮✱✲✳✴✵✶✷✹✺✻✿✾❀✪☆❂";
+    const blocks = "▉▊▋▐▓"; // ░▒
+    const linelo = "▁";
+    const linehi = "▔";
+    const book_l_max = 60;
+    const book_l_min = 50;
+    const book_space = 5;
+
+    const palettes = {
+      "nonfiction": ["#ccd5ae","#e9edc9","#fefae0","#faedcd","#d4a373"], // golden summer or something
+      "novel": ["#f9dbbd","#ffa5ab","#da627d","#a53860","#450920"], // bold berry
+      "poetry": ["#cad2c5","#84a98c","#52796f","#354f52","#2f3e46"] // earthy green
+    };
+
+
+
+    const isLetter = (char) => /^[a-zA-Z]$/.test(char);
+
+    function getRandomInt(min, max) {
+      const minCeiled = Math.ceil(min);
+      const maxFloored = Math.floor(max);
+      return Math.floor(Math.random() * (maxFloored - minCeiled) + minCeiled); // The maximum is exclusive and the minimum is inclusive
+    }
+
+    function getRandomEl(array) {
+      const index = getRandomInt(0, array.length);
+      return array[index];
+    }
+
+    function getBlocksCenterText(book_length, title_length) {
+      let pre_blocks = Math.trunc((book_length - title_length)/2);
+      let post_blocks = book_length - title_length - pre_blocks;
+      return { pre_blocks, post_blocks };
+    }
+
+    function getBlocksLeftText(book_length, title_length) {
+      let pre_blocks = getRandomInt(3,13);
+      let post_blocks = book_length - title_length - pre_blocks;
+      if (post_blocks < 0) {
+        console.log("too long...");
+      }
+      return { pre_blocks, post_blocks };
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const booklist = document.getElementById("booklist");
+      const invertedbooks = books.toReversed();
+      invertedbooks.forEach((book_obj) => {
+        let title_length = book_obj.title.length;
+        let book_length = getRandomInt(book_l_min, book_l_max);
+        if (book_length < title_length) {
+          console.log("too long: ", book_obj.title);
+          return;
+        }
+
+        let palette = palettes[book_obj.tags[0]];
+
+        const { pre_blocks, post_blocks } =
+          Math.random() < 0.5
+            ? getBlocksCenterText(book_length, title_length)
+            : getBlocksLeftText(book_length, title_length);
+
+
+        let block = getRandomEl(blocks);
+        let spine = block.repeat(pre_blocks) + book_obj.title + block.repeat(post_blocks);
+        let spacer = getRandomInt(0, book_space);
+
+        const p1 = document.createElement("p");
+        const p2 = document.createElement("p");
+        const p3 = document.createElement("p");
+
+        p1.classList.add("top");
+        p2.classList.add("mid");
+        p3.classList.add("bot");
+
+        p1.innerText = "\u00A0".repeat(spacer) + linelo.repeat(book_length);
+        p2.innerText = "\u00A0".repeat(spacer);
+        p3.innerText = "\u00A0".repeat(spacer) + linehi.repeat(book_length);
+
+        for (const char of spine) {
+          const span = document.createElement("span");
+          span.innerText = char;
+          if (!isLetter(char)) {
+            span.style.color = getRandomEl(palette);
+          } else { span.style.color = "black"; }
+
+          p2.append(span);
+        };
+        booklist.append(p1,p2,p3);
+      });
+    });
+    </script>
+    <div id="main">
+        <div id="booklist">
+
+        </div>
+    </div>
+</body>
+</html>
